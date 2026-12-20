@@ -32,6 +32,11 @@ void main() {
       await tester.tap(find.byTooltip('Scorekaart importeren'));
       await tester.pumpAndSettle();
       final field = find.byType(TextField);
+      final input = tester.widget<TextField>(field);
+      expect(input.autocorrect, isFalse);
+      expect(input.enableSuggestions, isFalse);
+      expect(input.smartQuotesType, SmartQuotesType.disabled);
+      expect(input.smartDashesType, SmartDashesType.disabled);
       await tester.enterText(field, switch (scenario) {
         'empty' => '',
         'invalid' => '{',

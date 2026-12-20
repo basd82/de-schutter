@@ -171,6 +171,10 @@ class _ScorecardHomeState extends State<ScorecardHome> {
           width: 560,
           child: TextField(
             onChanged: (value) => input = value,
+            autocorrect: false,
+            enableSuggestions: false,
+            smartQuotesType: SmartQuotesType.disabled,
+            smartDashesType: SmartDashesType.disabled,
             maxLines: 12,
             decoration: const InputDecoration(
               labelText: 'Plak de JSON van een scorekaart',
