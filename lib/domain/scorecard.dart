@@ -153,6 +153,10 @@ class Scorecard {
     required this.target,
     required this.bow,
     required this.arrowsPerEnd,
+    required this.targetCm,
+    required this.shaftMm,
+    required this.smallTen,
+    required this.countX,
     required List<List<ArrowScore>> ends,
     required this.updatedAt,
   }) : ends = List.unmodifiable(
@@ -163,6 +167,11 @@ class Scorecard {
         distance <= 0 ||
         distance > 1000 ||
         ![3, 6].contains(arrowsPerEnd) ||
+        ![20.0, 40.0, 60.0, 80.0, 122.0].contains(targetCm) ||
+        !shaftMm.isFinite ||
+        shaftMm < 0 ||
+        shaftMm > 20 ||
+        (smallTen && countX) ||
         ends.isEmpty ||
         ends.length > 60 ||
         ends.any((e) => e.length != arrowsPerEnd)) {
@@ -177,6 +186,10 @@ class Scorecard {
     String bow = 'Recurve',
     int arrowsPerEnd = 3,
     int endCount = 12,
+    double targetCm = 40,
+    double shaftMm = 0,
+    bool smallTen = false,
+    bool countX = false,
   }) {
     final now = DateTime.now().toUtc();
     return Scorecard(
@@ -188,6 +201,10 @@ class Scorecard {
       target: target,
       bow: bow,
       arrowsPerEnd: arrowsPerEnd,
+      targetCm: targetCm,
+      shaftMm: shaftMm,
+      smallTen: smallTen,
+      countX: countX,
       ends: List.generate(
         endCount,
         (_) => List.generate(arrowsPerEnd, (_) => ArrowScore()),
@@ -198,6 +215,8 @@ class Scorecard {
   final String id, shooter, club, target, bow;
   final DateTime date, updatedAt;
   final int distance, arrowsPerEnd;
+  final double targetCm, shaftMm;
+  final bool smallTen, countX;
   final List<List<ArrowScore>> ends;
   Iterable<ArrowScore> get arrows => ends.expand((e) => e);
   int get total => arrows.fold(0, (s, a) => s + (a.finalScore?.points ?? 0));
@@ -205,6 +224,23 @@ class Scorecard {
   int get hits => arrows.where((a) => (a.finalScore?.points ?? 0) > 0).length;
   int get tens => arrows.where((a) => a.finalScore?.points == 10).length;
   int get xs => arrows.where((a) => a.finalScore?.label == 'X').length;
+
+  /// Display order only: preserve original arrow indices and their edit history.
+  List<int> sortedArrowIndices(int end) {
+    final indices = List.generate(arrowsPerEnd, (i) => i);
+    indices.sort((a, b) {
+      final left = ends[end][a].finalScore;
+      final right = ends[end][b].finalScore;
+      if (left == null) return right == null ? a.compareTo(b) : 1;
+      if (right == null) return -1;
+      final rank = Score.labels
+          .indexOf(left.label)
+          .compareTo(Score.labels.indexOf(right.label));
+      return rank == 0 ? a.compareTo(b) : rank;
+    });
+    return indices;
+  }
+
   int endTotal(int index) =>
       ends[index].fold(0, (s, a) => s + (a.finalScore?.points ?? 0));
   int cumulative(int index) =>
@@ -221,6 +257,52 @@ class Scorecard {
       target: target,
       bow: bow,
       arrowsPerEnd: arrowsPerEnd,
+      targetCm: targetCm,
+      shaftMm: shaftMm,
+      smallTen: smallTen,
+      countX: countX,
+      ends: copy,
+      updatedAt: DateTime.now().toUtc(),
+    );
+  }
+
+  /// Saves one reviewed photo end atomically and preserves entered scores.
+  Scorecard confirmPhotoEnd(
+    int end,
+    List<Score> scores, {
+    Set<int> corrected = const {},
+    List<Score>? proposals,
+  }) {
+    if (scores.length != arrowsPerEnd ||
+        (proposals != null && proposals.length != scores.length)) {
+      throw const FormatException('Controleer alle pijlen van de serie.');
+    }
+    final copy = ends.map((e) => e.toList()).toList();
+    for (var i = 0; i < scores.length; i++) {
+      final current = copy[end][i];
+      if (current.finalScore != null || current.history.isNotEmpty) continue;
+      copy[end][i] = current
+          .withProposal(proposals?[i] ?? scores[i], 0)
+          .setFinal(
+            scores[i],
+            source: corrected.contains(i)
+                ? ScoreSource.manual
+                : ScoreSource.photoConfirmed,
+          );
+    }
+    return Scorecard(
+      id: id,
+      shooter: shooter,
+      club: club,
+      date: date,
+      distance: distance,
+      target: target,
+      bow: bow,
+      arrowsPerEnd: arrowsPerEnd,
+      targetCm: targetCm,
+      shaftMm: shaftMm,
+      smallTen: smallTen,
+      countX: countX,
       ends: copy,
       updatedAt: DateTime.now().toUtc(),
     );
@@ -236,6 +318,10 @@ class Scorecard {
     'target': target,
     'bow': bow,
     'arrowsPerEnd': arrowsPerEnd,
+    'targetCm': targetCm,
+    'shaftMm': shaftMm,
+    'smallTen': smallTen,
+    'countX': countX,
     'ends': ends.map((e) => e.map((a) => a.toJson()).toList()).toList(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -253,6 +339,12 @@ class Scorecard {
       target: j['target'] as String,
       bow: j['bow'] as String,
       arrowsPerEnd: j['arrowsPerEnd'] as int,
+      targetCm: (j['targetCm'] as num?)?.toDouble() ?? 40,
+      shaftMm: (j['shaftMm'] as num?)?.toDouble() ?? 0,
+      smallTen:
+          j['smallTen'] as bool? ??
+          (j['bow'] == 'Compound' && (j['distance'] as int) <= 25),
+      countX: j['countX'] as bool? ?? ((j['distance'] as int) > 25),
       ends: (j['ends'] as List)
           .map(
             (e) => (e as List)
