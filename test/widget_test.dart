@@ -9,6 +9,61 @@ import 'package:de_schutter/features/photo/photo_service.dart';
 import 'package:de_schutter/ui/scorecard_app.dart';
 
 void main() {
+  for (final scenario in ['empty', 'invalid', 'cancel', 'valid', 'duplicate']) {
+    testWidgets('focused scorecard import closes safely: $scenario', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(2064, 2752);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      final store = _MemoryStore();
+      final controller = AppController(store);
+      final card = Scorecard.create(
+        shooter: 'Sam',
+        endCount: 2,
+      ).setArrow(0, 0, Score.parse('X'));
+      if (scenario == 'duplicate') await controller.add(card);
+      await tester.pumpWidget(
+        ScorecardApp(
+          controller: controller,
+          photos: PhotoService(Directory.systemTemp),
+        ),
+      );
+      await tester.tap(find.byTooltip('Scorekaart importeren'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      await tester.enterText(field, switch (scenario) {
+        'empty' => '',
+        'invalid' => '{',
+        _ => card.exportJson(),
+      });
+      await tester.pumpAndSettle();
+      expect(tester.testTextInput.isVisible, isTrue);
+      await tester.tap(
+        find.text(scenario == 'cancel' ? 'Annuleren' : 'Importeren'),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(field, findsNothing);
+      if (scenario == 'valid' || scenario == 'duplicate') {
+        expect(store.saved.single.total, 10);
+        expect(controller.cards.single.id, card.id);
+        if (scenario == 'duplicate') {
+          expect(find.textContaining('Deze kaart bestaat al'), findsOneWidget);
+        }
+      } else {
+        expect(store.saved, isEmpty);
+        expect(controller.cards, isEmpty);
+        if (scenario != 'cancel') {
+          expect(
+            find.textContaining('geen geldige scorekaart'),
+            findsOneWidget,
+          );
+        }
+      }
+    });
+  }
+
   testWidgets(
     'new card prefills remembered shooter and club and allows editing',
     (tester) async {

@@ -162,7 +162,7 @@ class _ScorecardHomeState extends State<ScorecardHome> {
   }
 
   Future<void> importCard() async {
-    final input = TextEditingController();
+    var input = '';
     final text = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -170,7 +170,7 @@ class _ScorecardHomeState extends State<ScorecardHome> {
         content: SizedBox(
           width: 560,
           child: TextField(
-            controller: input,
+            onChanged: (value) => input = value,
             maxLines: 12,
             decoration: const InputDecoration(
               labelText: 'Plak de JSON van een scorekaart',
@@ -184,13 +184,12 @@ class _ScorecardHomeState extends State<ScorecardHome> {
             child: const Text('Annuleren'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, input.text),
+            onPressed: () => Navigator.pop(context, input),
             child: const Text('Importeren'),
           ),
         ],
       ),
     );
-    input.dispose();
     if (text == null || !mounted) {
       return;
     }
